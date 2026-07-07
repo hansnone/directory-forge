@@ -1,13 +1,31 @@
-use regex::Regex;
-use once_cell::sync::Lazy;
-use unicode_normalization::UnicodeNormalization;
 use chrono::Local;
+use regex::Regex;
+use unicode_normalization::UnicodeNormalization;
 
-pub static VALID_TYPES: &[&str] = &["RAW", "PRJ", "CLIP", "AUD", "KOK", "TXT", "MIN", "EXP"];
+pub static DEFAULT_VALID_TYPES: &[&str] =
+    &["RAW", "PRJ", "CLIP", "AUD", "KOK", "TXT", "MIN", "EXP"];
 
-pub static PATTERN_REGEX: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"^(?P<fecha>\d{8})_(?P<proyecto>[A-Z0-9]{1,5})_(?P<desc>[a-z0-9]+(?:_[a-z0-9]+)*)_(?P<tipo>RAW|PRJ|CLIP|AUD|KOK|TXT|MIN|EXP)(?:_v(?P<version>\d{2}|FINAL))?\.(?P<ext>[a-z0-9]+(?:\.[a-z0-9]+)*)$").unwrap()
-});
+pub fn build_pattern_regex(valid_types: &[String], custom_pattern: Option<&str>) -> Regex {
+    let types_joined = valid_types.join("|");
+    
+    let pattern_str = if let Some(pattern) = custom_pattern {
+        pattern.replace("{valid_types}", &types_joined)
+    } else {
+        format!(
+            r"^(?P<fecha>\d{{8}})_(?P<proyecto>[A-Z0-9]{{1,5}})_(?P<desc>[a-z0-9]+(?:_[a-z0-9]+)*)_(?P<tipo>{})(?:_v(?P<version>\d{{2}}|FINAL))?\.(?P<ext>[a-z0-9]+(?:\.[a-z0-9]+)*)$",
+            types_joined
+        )
+    };
+    
+    Regex::new(&pattern_str).unwrap_or_else(|_| {
+        // Fallback to default if custom regex is invalid
+        let fallback = format!(
+            r"^(?P<fecha>\d{{8}})_(?P<proyecto>[A-Z0-9]{{1,5}})_(?P<desc>[a-z0-9]+(?:_[a-z0-9]+)*)_(?P<tipo>{})(?:_v(?P<version>\d{{2}}|FINAL))?\.(?P<ext>[a-z0-9]+(?:\.[a-z0-9]+)*)$",
+            types_joined
+        );
+        Regex::new(&fallback).unwrap()
+    })
+}
 
 pub fn remove_accents(text: &str) -> String {
     text.nfkd()
@@ -29,9 +47,10 @@ pub fn generate_name(
     ext: &str,
     version: Option<&str>,
     date: Option<&str>,
+    valid_types: &[String],
 ) -> Result<String, String> {
     let tipo_upper = tipo.to_uppercase();
-    if !VALID_TYPES.contains(&tipo_upper.as_str()) {
+    if !valid_types.contains(&tipo_upper) {
         return Err(format!("Tipo no válido: {}", tipo));
     }
     if project.trim().is_empty() {
@@ -44,9 +63,9 @@ pub fn generate_name(
         return Err("La extensión es obligatoria.".into());
     }
 
-    let date_str = date.map(|d| d.to_string()).unwrap_or_else(|| {
-        Local::now().format("%Y%m%d").to_string()
-    });
+    let date_str = date
+        .map(|d| d.to_string())
+        .unwrap_or_else(|| Local::now().format("%Y%m%d").to_string());
 
     let desc = to_snake_case(description);
 
@@ -55,7 +74,7 @@ pub fn generate_name(
         .chars()
         .filter(|c| c.is_ascii_alphanumeric())
         .collect();
-    
+
     let project_clean = project_clean_full.chars().take(5).collect::<String>();
 
     if project_clean.is_empty() {
@@ -87,11 +106,48 @@ pub fn generate_name(
                     Ok(num) if (1..=99).contains(&num) => {
                         parts.push(format!("v{:02}", num));
                     }
-                    _ => return Err("La versión debe ser un entero entre 1 y 99, o 'FINAL'.".into()),
+                    _ => {
+                        return Err("La versión debe ser un entero entre 1 y 99, o 'FINAL'.".into())
+                    }
                 }
             }
         }
     }
 
     Ok(format!("{}.{}", parts.join("_"), ext_clean))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_to_snake_case() {
+        assert_eq!(to_snake_case("Hola Mundo!! 123"), "hola_mundo_123");
+        assert_eq!(to_snake_case("áéíóú_ÁÉÍÓÚ"), "aeiou_aeiou");
+    }
+
+    #[test]
+    fn test_generate_name_valid() {
+        let valid_types = vec!["CLIP".to_string()];
+        let name = generate_name(
+            "PRJ1",
+            "mi video clip",
+            "CLIP",
+            "mp4",
+            Some("1"),
+            Some("20231024"),
+            &valid_types,
+        )
+        .unwrap();
+        assert_eq!(name, "20231024_PRJ1_mi_video_clip_CLIP_v01.mp4");
+    }
+
+    #[test]
+    fn test_generate_name_invalid_type() {
+        let valid_types = vec!["CLIP".to_string()];
+        let err =
+            generate_name("PRJ", "desc", "INVALID", "txt", None, None, &valid_types).unwrap_err();
+        assert!(err.contains("Tipo no válido"));
+    }
 }

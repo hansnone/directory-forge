@@ -3,33 +3,31 @@
 
 @layer base {
   :root {
-    /* Base de superficie — de más oscuro (fondo) a más claro (paneles elevados) */
-    --surface-0: #14161a;
-    --surface-1: #1c1f26;
-    --surface-2: #262a33;
-    --surface-3: #323740;
+    /* Base de superficie Light Mode */
+    --surface-0: #f8fafc;
+    --surface-1: #ffffff;
+    --surface-2: #f1f5f9;
+    --surface-3: #e2e8f0;
 
-    /* Bordes y separadores, siempre sutiles */
-    --border-subtle: #383d47;
-    --border-strong: #4a5160;
+    /* Bordes y separadores Light Mode */
+    --border-subtle: #e2e8f0;
+    --border-strong: #cbd5e1;
 
-    /* Texto */
-    --text-primary: #e8eaed;
-    --text-secondary: #9aa1ac;
-    --text-disabled: #5c6270;
+    /* Texto Light Mode */
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-disabled: #94a3b8;
 
-    /* Acento principal — usado con moderación, solo en acciones primarias */
+    /* Acento principal Light Mode */
     --accent-primary: #ff6a2b;
     --accent-primary-hover: #ff8347;
-    --accent-primary-muted: #4a2c1a;
+    --accent-primary-muted: #fff0eb;
 
-    /* Acento secundario — para elementos informativos/navegación activa */
+    /* Acento secundario y estados Light Mode */
     --accent-info: #3fa9f5;
-
-    /* Estados semánticos */
-    --state-success: #3ecf8e;
-    --state-warning: #f5b942;
-    --state-danger: #f24957;
+    --state-success: #10b981;
+    --state-warning: #f59e0b;
+    --state-danger: #ef4444;
 
     /* Tipografía */
     --font-ui: "Inter", "Segoe UI", -apple-system, sans-serif;
@@ -41,6 +39,36 @@
     --radius-lg: 10px;
     --space-unit: 4px;
   }
+
+  .dark {
+    /* Base de superficie Dark Mode */
+    --surface-0: #14161a;
+    --surface-1: #1c1f26;
+    --surface-2: #262a33;
+    --surface-3: #323740;
+
+    /* Bordes y separadores Dark Mode */
+    --border-subtle: #383d47;
+    --border-strong: #4a5160;
+
+    /* Texto Dark Mode */
+    --text-primary: #e8eaed;
+    --text-secondary: #9aa1ac;
+    --text-disabled: #5c6270;
+
+    /* Acento principal Dark Mode */
+    --accent-primary: #ff6a2b;
+    --accent-primary-hover: #ff8347;
+    --accent-primary-muted: #4a2c1a;
+
+    /* Acento secundario y estados Dark Mode */
+    --accent-info: #3fa9f5;
+    --state-success: #3ecf8e;
+    --state-warning: #f5b942;
+    --state-danger: #f24957;
+  }
+
+
 
   body {
     @apply bg-surface-0 text-content-primary font-sans m-0 h-screen w-screen overflow-hidden select-none;

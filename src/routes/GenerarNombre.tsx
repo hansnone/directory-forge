@@ -1,42 +1,10 @@
 import { useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { Copy, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Copy, CheckCircle2 } from 'lucide-react';
+import { NameForm } from '../components/NameForm';
 
 export function GenerarNombre() {
-  const [project, setProject] = useState('');
-  const [description, setDescription] = useState('');
-  const [tipo, setTipo] = useState('RAW');
-  const [ext, setExt] = useState('mp4');
-  const [version, setVersion] = useState('');
-  const [date, setDate] = useState('');
-  
   const [generatedName, setGeneratedName] = useState('');
   const [copied, setCopied] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleGenerate = async () => {
-    setError('');
-    setCopied(false);
-    
-    if (!project || !description) {
-      setError('El acrónimo del proyecto y la descripción son obligatorios.');
-      return;
-    }
-
-    try {
-      const name: string = await invoke('generate_name', {
-        project,
-        description,
-        tipo,
-        ext,
-        version: version || null,
-        date: date || null
-      });
-      setGeneratedName(name);
-    } catch (err: any) {
-      setError(err.toString());
-    }
-  };
 
   const handleCopy = async () => {
     if (generatedName) {
@@ -54,98 +22,16 @@ export function GenerarNombre() {
       </div>
 
       <div className="space-y-6">
-        <div className="bg-surface-1 border border-border-subtle rounded-lg p-6 space-y-5">
-          <div className="grid grid-cols-2 gap-5">
-            <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">Proyecto (Acrónimo)</label>
-              <input 
-                type="text" 
-                value={project}
-                onChange={(e) => setProject(e.target.value.toUpperCase())}
-                placeholder="Ej. ADV"
-                className="w-full bg-surface-2 border border-border-subtle rounded-md px-3 py-2 text-sm text-content-primary outline-none focus:border-accent-primary uppercase"
-              />
-            </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">Descripción</label>
-              <input 
-                type="text" 
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Ej. Entrevista_Principal"
-                className="w-full bg-surface-2 border border-border-subtle rounded-md px-3 py-2 text-sm text-content-primary outline-none focus:border-accent-primary"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">Tipo de Archivo</label>
-              <select 
-                value={tipo}
-                onChange={(e) => setTipo(e.target.value)}
-                className="w-full bg-surface-2 border border-border-subtle rounded-md px-3 py-2 text-sm text-content-primary outline-none focus:border-accent-primary"
-              >
-                <option value="RAW">RAW - Material bruto, metraje original</option>
-                <option value="PRJ">PRJ - Archivos de proyecto (Premiere, AE, etc)</option>
-                <option value="CLIP">CLIP - Clips procesados o intermedios</option>
-                <option value="AUD">AUD - Archivos de audio (WAV, MP3)</option>
-                <option value="KOK">KOK - Gráficos y elementos visuales (GFX)</option>
-                <option value="TXT">TXT - Documentos de texto o guiones</option>
-                <option value="MIN">MIN - Miniaturas de YouTube/Redes</option>
-                <option value="EXP">EXP - Exportaciones finales / Másters</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">Extensión</label>
-              <input 
-                type="text" 
-                value={ext}
-                onChange={(e) => setExt(e.target.value)}
-                placeholder="Ej. mp4"
-                className="w-full bg-surface-2 border border-border-subtle rounded-md px-3 py-2 text-sm text-content-primary outline-none focus:border-accent-primary"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">Versión (Opcional)</label>
-              <input 
-                type="text" 
-                value={version}
-                onChange={(e) => setVersion(e.target.value)}
-                placeholder="Ej. v01"
-                className="w-full bg-surface-2 border border-border-subtle rounded-md px-3 py-2 text-sm text-content-primary outline-none focus:border-accent-primary"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">Fecha (Opcional)</label>
-              <input 
-                type="text" 
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                placeholder="Ej. 20261025"
-                className="w-full bg-surface-2 border border-border-subtle rounded-md px-3 py-2 text-sm text-content-primary outline-none focus:border-accent-primary"
-              />
-            </div>
-          </div>
+        <div className="bg-surface-1 border border-border-subtle rounded-lg p-6">
+          <NameForm 
+            initialExtension="mp4"
+            buttonText="Generar Nombre"
+            onGenerated={(name) => {
+              setGeneratedName(name);
+              setCopied(false);
+            }}
+          />
         </div>
-
-        <div className="flex justify-end">
-          <button 
-            onClick={handleGenerate}
-            className="bg-accent-primary hover:bg-accent-hover text-white px-6 py-2 rounded-md text-sm font-medium transition-colors"
-          >
-            Generar Nombre
-          </button>
-        </div>
-
-        {error && (
-          <div className="bg-state-danger/10 border border-state-danger/20 text-state-danger px-4 py-3 rounded-md flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-            <span className="text-sm">{error}</span>
-          </div>
-        )}
 
         {generatedName && (
           <div className="mt-8 bg-surface-2 border border-accent-primary/30 rounded-lg p-6 text-center">

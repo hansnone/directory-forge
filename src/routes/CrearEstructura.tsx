@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { Folder, CheckCircle2, AlertCircle, LayoutTemplate } from 'lucide-react';
+import { useSettingsStore } from '../store/settings';
 
 interface ConfirmModal {
   visible: boolean;
@@ -15,10 +16,9 @@ interface Template {
   folders: string[];
 }
 
-
-
 export function CrearEstructura() {
-  const [basePath, setBasePath] = useState<string>('');
+  const { settings } = useSettingsStore();
+  const [basePath, setBasePath] = useState<string>(settings?.active_workspace || '');
   // Valores vacíos — el backend asigna el número, nunca el usuario
   const [category, setCategory] = useState<string>('');
   const [subcategory, setSubcategory] = useState<string>('');
@@ -62,6 +62,12 @@ export function CrearEstructura() {
       })
       .catch(console.error);
   }, []);
+
+  useEffect(() => {
+    if (settings?.active_workspace && basePath !== settings.active_workspace) {
+      setBasePath(settings.active_workspace);
+    }
+  }, [settings?.active_workspace]);
 
   useEffect(() => {
     if (projectName.length > 2) {
@@ -121,7 +127,7 @@ export function CrearEstructura() {
         subcategoryName: subcategoryOverride ?? subcategory,
         projectName,
         acronym: acronym || null,
-        subfolders: selectedTemplate?.folders ?? []
+        subfolders: selectedTemplate ? selectedTemplate.folders : null
       });
       setStatus('success');
       setMessage(`Se han creado ${createdFolders.length} carpetas exitosamente.`);
@@ -253,6 +259,7 @@ export function CrearEstructura() {
               onChange={e => setSelectedTemplateId(e.target.value === '' ? null : Number(e.target.value))}
               className="w-full bg-surface-2 border border-border-subtle rounded-md px-3 py-2 text-sm text-content-primary outline-none focus:border-accent-primary"
             >
+              <option value="">Por defecto (Material_Bruto, Proyecto_Edicion...)</option>
               {templates.map(t => (
                 <option key={t.id} value={t.id}>{t.name}</option>
               ))}

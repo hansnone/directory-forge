@@ -1,10 +1,16 @@
-use std::collections::HashSet;
-use regex::Regex;
 use super::naming::remove_accents;
+use regex::Regex;
+use std::collections::HashSet;
 
-const STOPWORDS: &[&str] = &["de", "del", "la", "el", "los", "las", "en", "y", "a", "al", "un", "una"];
+const STOPWORDS: &[&str] = &[
+    "de", "del", "la", "el", "los", "las", "en", "y", "a", "al", "un", "una",
+];
 
-pub fn generate_acronym_suggestions(text: &str, length: usize, existing: Option<HashSet<String>>) -> Vec<String> {
+pub fn generate_acronym_suggestions(
+    text: &str,
+    length: usize,
+    existing: Option<HashSet<String>>,
+) -> Vec<String> {
     let mut existing_set = HashSet::new();
     if let Some(ext) = existing {
         for e in ext {
@@ -14,10 +20,14 @@ pub fn generate_acronym_suggestions(text: &str, length: usize, existing: Option<
 
     let norm_text = remove_accents(text).to_lowercase();
     let re = Regex::new(r"[^a-z0-9]+").unwrap();
-    
+
     let words: Vec<&str> = re.split(&norm_text).filter(|w| !w.is_empty()).collect();
-    let mut sig_words: Vec<&str> = words.iter().filter(|w| !STOPWORDS.contains(w)).copied().collect();
-    
+    let mut sig_words: Vec<&str> = words
+        .iter()
+        .filter(|w| !STOPWORDS.contains(w))
+        .copied()
+        .collect();
+
     if sig_words.is_empty() {
         sig_words = words;
     }
@@ -39,8 +49,17 @@ pub fn generate_acronym_suggestions(text: &str, length: usize, existing: Option<
         }
     } else {
         let n = sig_words.len();
-        let first_letters: String = sig_words.iter().map(|w| w.chars().next().unwrap_or_default()).collect();
-        candidates.push(first_letters.chars().take(length).collect::<String>().to_uppercase());
+        let first_letters: String = sig_words
+            .iter()
+            .map(|w| w.chars().next().unwrap_or_default())
+            .collect();
+        candidates.push(
+            first_letters
+                .chars()
+                .take(length)
+                .collect::<String>()
+                .to_uppercase(),
+        );
 
         if n <= length {
             let prefix_len = length - (n - 1);

@@ -1,26 +1,68 @@
-pub mod domain;
-pub mod db;
 pub mod commands;
+pub mod db;
+pub mod domain;
 
-use std::sync::Arc;
 use db::repository::Repository;
+use std::sync::Arc;
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
         .setup(|app| {
+            let app_handle = app.handle().clone();
             tauri::async_runtime::block_on(async move {
-                let db_path = "sqlite://directory_forge.sqlite?mode=rwc";
-                let pool = db::schema::init_db(db_path).await.expect("Failed to initialize database");
+                let data_dir = match app_handle.path().app_data_dir() {
+                    Ok(dir) => dir,
+                    Err(e) => {
+                        tauri_plugin_dialog::DialogExt::dialog(&app_handle)
+                            .message(format!("Error obteniendo el directorio de datos: {}", e))
+                            .title("Error Crítico")
+                            .blocking_show();
+                        std::process::exit(1);
+                    }
+                };
+
+                if let Err(e) = std::fs::create_dir_all(&data_dir) {
+                    tauri_plugin_dialog::DialogExt::dialog(&app_handle)
+                        .message(format!("Error creando el directorio de datos: {}", e))
+                        .title("Error Crítico")
+                        .blocking_show();
+                    std::process::exit(1);
+                }
+
+                let db_path = format!(
+                    "sqlite://{}?mode=rwc",
+                    data_dir.join("directory_forge.sqlite").to_string_lossy()
+                );
+                let pool = match db::schema::init_db(&db_path).await {
+                    Ok(p) => p,
+                    Err(e) => {
+                        tauri_plugin_dialog::DialogExt::dialog(&app_handle)
+                            .message(format!("Fallo al inicializar la base de datos:\n{}", e))
+                            .title("Error de Base de Datos")
+                            .blocking_show();
+                        std::process::exit(1);
+                    }
+                };
+
                 let repo = Arc::new(Repository::new(pool));
-                app.manage(repo);
+                app_handle.manage(repo);
             });
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
+            commands::project_commands::update_app_settings,
+            commands::project_commands::get_app_settings,
+            commands::reorganize_commands::plan_reorganization,
+            commands::reorganize_commands::execute_reorganization,
+            commands::project_commands::move_files_batch,
+            commands::project_commands::delete_files_batch,
+            commands::project_commands::get_dashboard_stats,
             commands::project_commands::create_project_structure,
             commands::project_commands::suggest_acronyms,
             commands::project_commands::generate_name,
@@ -41,6 +83,11 @@ pub fn run() {
             commands::project_commands::get_project_status,
             commands::project_commands::create_today_session,
             commands::project_commands::duplicate_skeleton,
+            commands::project_commands::get_app_stats,
+            commands::project_commands::revert_operation,
+            commands::project_commands::revert_batch_operation,
+            commands::stats_commands::get_workspace_stats,
+            commands::project_commands::export_history_csv,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

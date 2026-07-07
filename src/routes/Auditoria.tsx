@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
-import { FolderSearch, AlertTriangle, CheckCircle, FileX, ExternalLink } from 'lucide-react';
+import { open, ask, save } from '@tauri-apps/plugin-dialog';
+import { writeTextFile } from '@tauri-apps/plugin-fs';
+import { FolderSearch, AlertTriangle, CheckCircle, FileX, ExternalLink, Wand2, Info, Download } from 'lucide-react';
+import { NameGeneratorModal } from '../components/NameGeneratorModal';
+import { useAppStore } from '../store';
+import toast from 'react-hot-toast';
 
 interface AuditResult {
   file_name: string;
@@ -12,10 +16,14 @@ interface AuditResult {
 }
 
 export function Auditoria() {
-  const [folderPath, setFolderPath] = useState('');
-  const [results, setResults] = useState<AuditResult[]>([]);
+  const { auditoriaFolderPath: folderPath, setAuditoriaFolderPath, auditoriaResults: results, setAuditoriaResults } = useAppStore();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [activeFileForModal, setActiveFileForModal] = useState<{path: string, ext: string} | null>(null);
+
+  const [renameFailures, setRenameFailures] = useState<string[]>([]);
 
   const handleSelectFolder = async () => {
     try {
@@ -24,7 +32,7 @@ export function Auditoria() {
         multiple: false,
       });
       if (selected && !Array.isArray(selected)) {
-        setFolderPath(selected);
+        setAuditoriaFolderPath(selected);
         runAudit(selected);
       }
     } catch (err) {
@@ -37,7 +45,7 @@ export function Auditoria() {
     setError('');
     try {
       const res: AuditResult[] = await invoke('audit_directory', { path });
-      setResults(res);
+      setAuditoriaResults(res);
     } catch (e: any) {
       setError(e.toString());
     } finally {
@@ -52,12 +60,26 @@ export function Auditoria() {
       
     if (renames.length === 0) return;
     
+    const confirm = await ask(`¿Estás seguro de que quieres renombrar ${renames.length} archivo(s)?\nEsta acción no se puede deshacer de forma sencilla.`, {
+      title: 'Confirmar Renombrado Masivo',
+      kind: 'warning'
+    });
+    
+    if (!confirm) return;
+    
     setLoading(true);
+    setRenameFailures([]);
+    const pathToScan = folderPath;
+    
     try {
-      const count: number = await invoke('execute_batch_rename', { renames });
+      const result: { successful: number, failed: string[] } = await invoke('execute_batch_rename', { renames });
       setError('');
-      alert(`Se renombraron ${count} archivos exitosamente.`);
-      runAudit(folderPath); // re-scan
+      if (result.failed.length > 0) {
+        setRenameFailures(result.failed);
+      } else {
+        toast.success(`Se renombraron ${result.successful} archivos exitosamente.`);
+      }
+      runAudit(pathToScan); // re-scan with the captured path
     } catch (e: any) {
       setError(e.toString());
     } finally {
@@ -74,6 +96,46 @@ export function Auditoria() {
     invoke('open_path', { path: dir }).catch(console.error);
   };
 
+  const openGeneratorForFile = (path: string, fileName: string) => {
+    const extMatch = fileName.match(/\.([^\.]+)$/);
+    setActiveFileForModal({ path, ext: extMatch ? extMatch[1] : '' });
+    setIsModalOpen(true);
+  };
+
+  const handleModalApply = (generatedName: string) => {
+    if (!activeFileForModal) return;
+    setAuditoriaResults(prev => prev.map(r => 
+      r.path === activeFileForModal.path 
+        ? { ...r, proposed_name: generatedName, confidence: 'alta' } 
+        : r
+    ));
+  };
+
+  const handleExportCSV = async () => {
+    if (results.length === 0) return;
+    try {
+      const savePath = await save({
+        filters: [{ name: 'CSV', extensions: ['csv'] }],
+        defaultPath: 'auditoria_resultados.csv',
+      });
+      if (!savePath) return;
+
+      const header = ['Archivo', 'Ruta', 'Estado', 'Nombre Sugerido', 'Confianza'].join(',');
+      const rows = results.map(r => {
+        const estado = r.is_valid ? 'Correcto' : 'Inválido';
+        const sugerido = r.proposed_name || '';
+        const conf = r.confidence || '';
+        return `"${r.file_name}","${r.path}","${estado}","${sugerido}","${conf}"`;
+      });
+      const csvContent = [header, ...rows].join('\n');
+      
+      await writeTextFile(savePath, csvContent);
+      toast.success('Exportación completada exitosamente.');
+    } catch (e: any) {
+      setError('Error al exportar CSV: ' + e.toString());
+    }
+  };
+
   return (
     <div className="max-w-5xl mx-auto p-8">
       <div className="mb-8 flex items-end justify-between">
@@ -82,13 +144,24 @@ export function Auditoria() {
           <p className="text-content-secondary text-sm">Escanea una carpeta para encontrar archivos que no cumplen con la convención de nombres.</p>
         </div>
         
-        <button 
-          onClick={handleSelectFolder}
-          className="bg-accent-primary hover:bg-accent-hover text-white px-5 py-2.5 rounded-md text-sm font-medium transition-colors flex items-center gap-2"
-        >
-          <FolderSearch className="w-4 h-4" />
-          Seleccionar Carpeta
-        </button>
+        <div className="flex gap-2">
+          {results.length > 0 && (
+            <button 
+              onClick={handleExportCSV}
+              className="bg-surface-2 hover:bg-surface-3 text-content-primary border border-border-subtle px-4 py-2.5 rounded-md text-sm font-medium transition-colors flex items-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              Exportar CSV
+            </button>
+          )}
+          <button 
+            onClick={handleSelectFolder}
+            className="bg-accent-primary hover:bg-accent-hover text-white px-5 py-2.5 rounded-md text-sm font-medium transition-colors flex items-center gap-2"
+          >
+            <FolderSearch className="w-4 h-4" />
+            Seleccionar Carpeta
+          </button>
+        </div>
       </div>
 
       {folderPath && (
@@ -105,8 +178,23 @@ export function Auditoria() {
       )}
 
       {error && (
-        <div className="bg-state-danger/10 border border-state-danger/20 text-state-danger px-4 py-3 rounded-md mb-6">
+        <div className="bg-state-danger/10 border border-state-danger/20 text-state-danger px-4 py-3 rounded-md mb-6 flex gap-3">
+          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
           {error}
+        </div>
+      )}
+      
+      {renameFailures.length > 0 && (
+        <div className="bg-state-warning/10 border border-state-warning/20 text-state-warning px-4 py-3 rounded-md mb-6">
+          <div className="flex gap-3 mb-2 font-medium">
+            <Info className="w-5 h-5 shrink-0" />
+            No se pudieron renombrar algunos archivos (pueden estar en uso o hubo colisiones):
+          </div>
+          <ul className="list-disc pl-9 text-sm space-y-1">
+            {renameFailures.map((p, i) => (
+              <li key={i} className="font-mono truncate">{p}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -159,9 +247,14 @@ export function Auditoria() {
                           {file.confidence === 'baja' && <span className="px-2 py-0.5 rounded text-xs bg-state-danger/10 text-state-danger">Baja</span>}
                         </td>
                         <td className="px-4 py-3">
-                          <button onClick={() => openFile(file.path)} title="Abrir carpeta" className="text-content-secondary hover:text-accent-primary transition-colors">
-                            <ExternalLink className="w-4 h-4" />
-                          </button>
+                          <div className="flex gap-2">
+                            <button onClick={() => openGeneratorForFile(file.path, file.file_name)} title="Generar nombre personalizado" className="text-content-secondary hover:text-accent-primary transition-colors">
+                              <Wand2 className="w-4 h-4" />
+                            </button>
+                            <button onClick={() => openFile(file.path)} title="Abrir carpeta" className="text-content-secondary hover:text-accent-primary transition-colors">
+                              <ExternalLink className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -209,6 +302,13 @@ export function Auditoria() {
           No se encontraron archivos en este directorio.
         </div>
       )}
+
+      <NameGeneratorModal 
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onApply={handleModalApply}
+        initialExtension={activeFileForModal?.ext}
+      />
     </div>
   );
 }

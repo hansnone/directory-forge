@@ -1,13 +1,16 @@
 import { NavLink } from 'react-router-dom';
-import { FolderPlus, Tag, CheckSquare, Search, Wrench, History } from 'lucide-react';
+import { FolderPlus, Tag, CheckSquare, Search, Wrench, History, Settings, Repeat, LayoutDashboard } from 'lucide-react';
 
 const navItems = [
+  { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
   { path: '/crear', icon: FolderPlus, label: 'Crear Estructura' },
   { path: '/nombres', icon: Tag, label: 'Generar Nombre' },
   { path: '/auditoria', icon: CheckSquare, label: 'Auditoría' },
   { path: '/explorador', icon: Search, label: 'Explorador' },
+  { path: '/reorganizador', icon: Repeat, label: 'Reorganizador' },
   { path: '/herramientas', icon: Wrench, label: 'Herramientas' },
   { path: '/historial', icon: History, label: 'Historial' },
+  { path: '/configuracion', icon: Settings, label: 'Configuración' },
 ];
 
 export function SideNav() {
